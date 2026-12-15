@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String            @id @default(cuid())
+  email               String            @unique
+  passwordHash        String
+  name                String
+  currency            String            @default("USD")
+  savingsGoalPct      Float             @default(20)
+  emergencyFundMonths Int               @default(6)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  accounts            Account[]
+  uploads             StatementUpload[]
+  transactions        Transaction[]
+  merchantRules       MerchantRule[]
+  wishlistItems       WishlistItem[]
+  debtItems           DebtItem[]
+  scenarios           Scenario[]
+}
+
+model Account {
+  id           String            @id @default(cuid())
+  userId       String
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  institution  String            @default("Other")
+  type         String            @default("CHECKING") // CHECKING | SAVINGS | CREDIT | INVESTMENT
+  currency     String            @default("USD")
+  balance      Float             @default(0)
+  lastFour     String?
+  color        String            @default("#059669")
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  uploads      StatementUpload[]
+  transactions Transaction[]
+
+  @@index([userId])
+}
+
+model StatementUpload {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId     String
+  account       Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  fileName      String
+  fileType      String        // csv | xlsx | pdf | ofx | qfx
+  bankDetected  String        @default("Generic")
+  periodStart   DateTime?
+  periodEnd     DateTime?
+  totalRows     Int           @default(0)
+  importedRows  Int           @default(0)
+  duplicateRows Int           @default(0)
+  createdAt     DateTime      @default(now())
+  transactions  Transaction[]
+
+  @@index([userId])
+  @@index([accountId])
+}
+
+model Transaction {
+  id                 String           @id @default(cuid())
+  userId             String
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId          String
+  account            Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  uploadId           String?
+  upload             StatementUpload? @relation(fields: [uploadId], references: [id], onDelete: SetNull)
+  date               DateTime
+  description        String
+  merchant           String
+  normalizedMerchant String
+  amount             Float            // Signed: positive = inflow/income, negative = outflow/expense
+  type               String           // INCOME | EXPENSE | TRANSFER
+  category           String           @default("Other")
+  subCategory        String           @default("Uncategorized")
+  tags               String           @default("[]")
+  balanceAfter       Float?
+  isRecurring        Boolean          @default(false)
+  confidence         Float            @default(0.8)
+  userCorrected      Boolean          @default(false)
+  dedupeHash         String
+  notes              String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@index([userId, date])
+  @@index([userId, category])
+  @@index([userId, dedupeHash])
+  @@index([accountId])
+}
+
+model MerchantRule {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pattern     String
+  category    String
+  subCategory String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, pattern])
+  @@index([userId])
+}
+
+model WishlistItem {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  estimatedCost Float
+  priority      String   @default("WANT") // NEED | WANT | DREAM
+  targetDate    DateTime
+  category      String   @default("Shopping")
+  notes         String?
+  isShared      Boolean  @default(false)
+  sharedWith    String?
+  status        String   @default("PLANNED") // PLANNED | PURCHASED | ARCHIVED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model DebtItem {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  balance    Float
+  apr        Float    // Annual percentage rate e.g. 19.99
+  minPayment Float
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Scenario {
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name                  String
+  incomeDeltaMonthly    Float    @default(0)
+  expenseReductionPct   Float    @default(0)
+  extraSavingsMonthly   Float    @default(0)
+  appliedSavingsMonthly Float    @default(0)
+  includeWishlistIds    String   @default("[]")
+  horizonMonths         Int      @default(12)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([userId])
+}
